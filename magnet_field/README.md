@@ -239,6 +239,12 @@ therefore has to be re-tuned with an open boundary, or with a much larger POISSO
 * **Correction coils are provisional.** The v4c copper coil carries 0 A-turns, because its TOSCA current is not
   known; set it with `extract_rz_model.py --aux-ni CorrectionCoil=<A-turns>`. The DD4hep stage 2 has no
   correction coil. The CLEOv11 coil is in `cleo2_coils.json` as an add-on, but it overlaps the stage-2 shields.
+  A study of 2026-12-04 (open boundary, field linear in the coil current, checked by full solves) tuned the
+  coils for the 3He cell (r <= 2 cm, z -370..-330 cm): v4c with its coil at -11 800 A-turns gives |B| <= 2.5 G and
+  at most 69 mG/cm there (without it 48 G and 1.6 G/cm); stage 2 with a new coil at r 30-39 cm, z -290..-281 cm
+  and -6 400 A-turns gives 4.9 G and 54 mG/cm, at r 40-49 cm (in the shadow of the front shields) and -5 400
+  A-turns 2.5 G and 142 mG/cm (without it 36 G and 1.4 G/cm). The central field and the field at the Cherenkov
+  photosensors do not change. The maps of the release keep 0 A-turns.
 * **Stage 2 is provisional**, like `solenoid_lite_sidis.xml`.
 * **Map extent.** Outside R 0..500 cm and Z -600..800 cm, `SoLID_FieldMapB` returns 0. On the axis the field at
   z = -600 cm is 2.5 G (v4c), 42 G (stage 1) and 3.1 G (stage 2); at z = 800 cm it is 3-12 G.
