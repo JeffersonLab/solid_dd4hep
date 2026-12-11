@@ -58,6 +58,7 @@ computed in this repository from the magnet geometry.
 | Particle tables and acceptance from simulated events | [docs/analysis.md](docs/analysis.md) |
 | Event generators: J/ψ, SIDIS, single particles | [docs/generators.md](docs/generators.md) |
 | Acceptance maps and SIDIS projections | [docs/projections.md](docs/projections.md) |
+| SoLID-Lite against the full SoLID: simulation summary for the 2027 jeopardy updates | [docs/jeopardy_2027_summary.md](docs/jeopardy_2027_summary.md) |
 | Comparison with solid_gemc and the reference documents | [docs/geometry_comparison.md](docs/geometry_comparison.md) |
 | Drawings: overviews, sections, cutaways, field on the geometry | [docs/visualization.md](docs/visualization.md) |
 | Event displays and animations | [docs/event_display.md](docs/event_display.md) |

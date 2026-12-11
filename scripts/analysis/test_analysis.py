@@ -19,6 +19,8 @@ usage (inside eic-shell / solid-shell; needs DETECTOR_PATH and the plugins): tes
      detected as with full showers, give or take the electrons at the edges
   7. track time limit (SOLID_MAX_TIME): with a limit of 5 ns a 4 GeV electron is stopped 1.5 m from the target
      and leaves nothing in the forward calorimeter; the default limit stopped nothing in step 2
+  9. sidis_projection.py --rotations: copies of SIDIS events turned about the beam axis keep x, Q2, z, PhT and the
+     total cross section
 
 About one minute. Exit status 0 = passed.
 """
@@ -187,6 +189,28 @@ def main():
           and float(np.median(tf["FAECShowerHits_e"][fa.detected(tf)])) < 0.5 * r_fa * 4.0,
           "fast mode: %d of %d forward electrons detected (%d with full showers); the file is %.1f MB"
           % (nfast, n, dfa[fwd].sum(), size / 1e6))
+
+    # 9. rotated copies of SIDIS events (sidis_projection.py --rotations)
+    sys.path.insert(0, HERE)
+    from sidis_projection import rotate  # noqa: E402
+    from solid_ana import sidis  # noqa: E402
+    rng = np.random.default_rng(3)
+    m = 200
+    ev = {"k1": np.tile([0.0, 0.0, 11.0, 11.0], (m, 1)), "type": np.zeros(m, int), "sigma_nb": rng.uniform(0.5, 1.5, m)}
+    for k, pmag in (("k2", 3.0), ("ph", 2.0)):
+        th, ph = rng.uniform(0.15, 0.4, m), rng.uniform(-np.pi, np.pi, m)
+        ev[k] = np.stack([pmag * np.sin(th) * np.cos(ph), pmag * np.sin(th) * np.sin(ph), pmag * np.cos(th),
+                          np.hypot(pmag, 0.14 if k == "ph" else 0.0) * np.ones(m)], axis=1)
+    rot = rotate(ev, 8, rng)
+    k0, k8 = sidis.kinematics(ev), sidis.kinematics(rot)
+    _, _, f0 = sidis.theta_p_phi(ev["k2"])
+    _, _, f8 = sidis.theta_p_phi(rot["k2"])
+    turn = np.mod(f8.reshape(8, m) - f0[None, :], 360.0)
+    steps = np.mod(np.diff(turn, axis=0), 360.0)
+    check(len(rot["sigma_nb"]) == 8 * m and abs(rot["sigma_nb"].sum() - ev["sigma_nb"].sum()) < 1e-9
+          and all(np.allclose(np.tile(k0[q], 8), k8[q], rtol=1e-9, atol=1e-12) for q in ("x", "Q2", "z", "PhT"))
+          and np.allclose(steps, 45.0, atol=1e-6),
+          "rotated SIDIS events: 8 copies at 45 deg steps, same x, Q2, z, PhT, same total cross section")
 
     print("%d check%s failed" % (len(FAILED), "" if len(FAILED) == 1 else "s") if FAILED else "all checks passed")
     if not a.keep and not a.outdir and not FAILED:

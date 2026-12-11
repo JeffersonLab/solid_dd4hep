@@ -31,7 +31,7 @@ studies (`acceptance_ThetaP_forwardangle`, `acceptance_ThetaP_largeangle`).
 
 ```
 sidis_projection.py --neutron n_pip/event.root --proton p_pip/event.root --emap e.npz --hmap pip.npz \
-                    --target transverse --days 48 [--lumi 1e36] -o bins.csv
+                    --target transverse --days 48 [--lumi 1e36] [--rotations 16] -o bins.csv
 ```
 
 SIDIS-RC EvGen events ([generators.md](generators.md)) on the neutron and the proton, ³He = n + 2p, are folded
@@ -46,6 +46,16 @@ the run (transverse: vertical and horizontal; longitudinal: along the beam), and
 is √((M⁻¹)ᵢᵢ / N) / (P · pₙ · f), with N the ³He counts, f the neutron's share (dilution), P = 0.60, pₙ = 0.865,
 and the beam polarization 0.85 for the double-spin moments. The output is one row per bin (kinematics, counts,
 dilution, errors of all moments) and a summary.
+
+**Simulated events per bin.** A bin needs `--min-mc` (25) distinct simulated events, and x is split no finer than
+that allows. With a segmented forward detector most generated events miss the segments, the bins come out coarse
+and their angular coverage is overestimated. `--rotations R` uses every event R times, turned about the beam axis
+in steps of 360°/R from a random start, each copy with 1/R of the cross section: the unpolarized cross section does
+not depend on the azimuth, so the copies are a larger sample of it, and the target spin directions, fixed in the
+hall, see each event at R azimuths. Copies of one event count once towards `--min-mc`. With R = 16 the full SoLID
+and the Lite layouts reach comparable binning (π⁺, 11 GeV, transverse: 1511 bins full SoLID, 1279 for 2 × 96°, 885
+for 4 × 24°, against 1349, 595 and 141 without), and the figure of merit of the 4 × 24° layout drops by a third:
+narrow bins see a narrower range of angles. Memory about 2 GB at R = 16.
 
 Not included: particle identification, tracking efficiency, background subtraction, radiative unfolding and
 systematic uncertainties.

@@ -60,10 +60,34 @@ def edges(text):
     return np.array([float(v) for v in text.split(",")])
 
 
+def rotate(ev, R, rng):
+    """every event R times, turned about the beam axis by 2 pi / R steps from a random start; each copy carries
+    1/R of the cross section. The unpolarized cross section does not depend on the azimuth, so the copies are a
+    larger sample of it: more simulated events per bin where segments accept a small part of the azimuth."""
+    n = len(ev["sigma_nb"])
+    a = (rng.uniform(0.0, 2.0 * np.pi, n)[None, :] + 2.0 * np.pi * np.arange(R)[:, None] / R).ravel()
+    c, s = np.cos(a), np.sin(a)
+    out = dict(ev)
+    for k in ("k1", "k2", "ph"):
+        v = np.tile(ev[k], (R, 1))
+        x, y = v[:, 0].copy(), v[:, 1].copy()
+        v[:, 0], v[:, 1] = c * x - s * y, s * x + c * y
+        out[k] = v
+    out["type"] = np.tile(ev["type"], R)
+    out["sigma_nb"] = np.tile(ev["sigma_nb"], R) / R
+    return out
+
+
 def load_events(files, scale, rng, args, emap, hmap):
     out = []
     for f in files:
         ev = sidis.read(f)
+        n0 = len(ev["sigma_nb"])
+        uid = np.arange(n0) + args._uid      # simulated event of each entry (rotated copies share it)
+        args._uid += n0
+        if args.rotations > 1:
+            ev = rotate(ev, args.rotations, rng)
+            uid = np.tile(uid, args.rotations)
         kin = sidis.kinematics(ev)
         n = len(ev["sigma_nb"])
         z_v = rng.uniform(args.zmin, args.zmax, n)
@@ -75,7 +99,7 @@ def load_events(files, scale, rng, args, emap, hmap):
         p_h = maps.lookup(hmap, "forward", th, phh, z_v, fh)
         counts = (args.lumi * args.days * 86400.0 * args.eff * ev["sigma_nb"] * 1e-33 * scale / len(files)) * p_e * p_h
         cut = ((kin["Q2"] > 1.0) & (kin["W"] > 2.3) & (kin["Wp"] > 1.6) & (kin["z"] > 0.3) & (kin["z"] < 0.7))
-        out.append({"ev": ev, "kin": kin, "counts": np.where(cut, counts, 0.0), "neutron": ev["target"] == "n",
+        out.append({"ev": ev, "kin": kin, "counts": np.where(cut, counts, 0.0), "neutron": ev["target"] == "n", "uid": uid,
                     "beam_energy": ev["beam_energy"], "hadron": ev["hadron"]})
     return out
 
@@ -103,19 +127,24 @@ def main():
     ap.add_argument("--x-counts", type=float, default=2.0e5, help="expected counts per x bin (default 2e5)")
     ap.add_argument("--x-max", type=int, default=12)
     ap.add_argument("--min-counts", type=float, default=1.0e3)
-    ap.add_argument("--min-mc", type=int, default=25, help="fewest simulated events per bin (default 25)")
+    ap.add_argument("--min-mc", type=int, default=25, help="fewest simulated events per bin, rotated copies counted once (default 25)")
+    ap.add_argument("--rotations", type=int, default=1,
+                    help="use every event this many times, turned about the beam axis (default 1; see rotate())")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--label", default="")
     ap.add_argument("-o", "--output", required=True)
     a = ap.parse_args()
 
     rng = np.random.default_rng(a.seed)
+    a._uid = 0
     emap, hmap = maps.load(a.emap), maps.load(a.hmap)
     parts = load_events(a.neutron, 1.0, rng, a, emap, hmap) + load_events(a.proton, 2.0, rng, a, emap, hmap)
     cat = lambda k: np.concatenate([p["kin"][k] for p in parts])
     x, Q2, z, pt = cat("x"), cat("Q2"), cat("z"), cat("PhT")
     counts = np.concatenate([p["counts"] for p in parts])
     is_n = np.concatenate([np.full(len(p["counts"]), p["neutron"]) for p in parts])
+    uid = np.concatenate([p["uid"] for p in parts])
+    nsim = lambda idx: len(np.unique(uid[idx]))   # distinct simulated events
     k1 = np.concatenate([p["ev"]["k1"] for p in parts]); k2 = np.concatenate([p["ev"]["k2"] for p in parts])
     ph = np.concatenate([p["ev"]["ph"] for p in parts])
     allev = {"k1": k1, "k2": k2, "ph": ph}
@@ -135,16 +164,16 @@ def main():
         for cz in range(len(ze) - 1):
             for ct in range(len(te) - 1):
                 sel = np.nonzero(ok & (iq == cq) & (iz == cz) & (it == ct))[0]
-                if len(sel) < a.min_mc:
+                if nsim(sel) < a.min_mc:
                     continue
                 ncell = counts[sel].sum()
                 nx = int(np.clip(np.floor(ncell / a.x_counts), 1, a.x_max))
-                nx = max(1, min(nx, len(sel) // a.min_mc))
+                nx = max(1, min(nx, nsim(sel) // a.min_mc))
                 order = sel[np.argsort(x[sel])]
                 cum = np.cumsum(counts[order]) / ncell
                 cuts = np.searchsorted(cum, np.arange(1, nx) / nx)
                 for b, idx in enumerate(np.split(order, cuts)):
-                    if len(idx) < a.min_mc:
+                    if nsim(idx) < a.min_mc:
                         continue
                     w = counts[idx]
                     N = w.sum()
@@ -154,7 +183,7 @@ def main():
                     row = {"E": parts[0]["beam_energy"], "hadron": parts[0]["hadron"], "iQ2": cq, "iz": cz, "iPhT": ct, "ix": b,
                            "x_lo": float(x[idx].min()), "x_hi": float(x[idx].max()), "x": float(np.average(x[idx], weights=w)),
                            "Q2": float(np.average(Q2[idx], weights=w)), "z": float(np.average(z[idx], weights=w)),
-                           "PhT": float(np.average(pt[idx], weights=w)), "counts": float(N), "dilution": float(f), "mc": int(len(idx))}
+                           "PhT": float(np.average(pt[idx], weights=w)), "counts": float(N), "dilution": float(f), "mc": nsim(idx)}
                     for gname, funcs, P in groups:
                         M = 0.0
                         for phih, phis in ang:
